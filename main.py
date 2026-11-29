@@ -1,5 +1,4 @@
 import os
-os.environ['CUDA_VISIBLE_DEVICES'] = '0'
 import argparse
 import datetime
 import random
@@ -29,7 +28,7 @@ def get_args_parser():
                         help='Weight ratio for Dice Loss (0.0-1.0), should sum to 1 with BCELoss_ratio')
     parser.add_argument('--Norm_Type', default='GN', type=str,
                         help='Normalization layer type [GN|BN], GN=GroupNorm')
-    parser.add_argument('--dataset_path', default="/home/linux/code/sod/dataset/CrackMap",
+    parser.add_argument('--dataset_path', default="./data/CrackMap",
                         help='Root directory path for dataset')
     parser.add_argument('--batch_size_train', type=int, default=1,
                         help='Number of samples per training batch (affects memory usage)')
@@ -54,7 +53,7 @@ def get_args_parser():
     parser.add_argument('--output_dir', default='./checkpoints/weights',
                         help='Directory to save model checkpoints')
     parser.add_argument('--device', default='cuda',
-                        help='Computation device [cuda|cpu] for training/inference')
+                        help='Computation device (e.g. cuda, cuda:0, cpu; model support required)')
     parser.add_argument('--seed', default=42, type=int,
                         help='Random seed')
     parser.add_argument('--dataset_mode', type=str, default='crack',
