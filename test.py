@@ -1,4 +1,6 @@
 import argparse
+import json
+import math
 from pathlib import Path
 
 import cv2
@@ -7,6 +9,7 @@ import torch
 from datasets import create_dataset
 from models import build_MixerCSeg as build_model
 from main import get_args_parser
+from research.damage_analysis import analyze_damage
 
 
 def parse_args():
@@ -19,7 +22,11 @@ def parse_args():
                         help='Directory for predicted and ground-truth masks')
     parser.add_argument('--max_samples', type=int, default=None,
                         help='Optional limit for a short GPU smoke test')
+    parser.add_argument('--damage_threshold', type=float, default=0.5,
+                        help='Threshold on per-image max-normalized mask scores')
     args = parser.parse_args()
+    if not math.isfinite(args.damage_threshold) or not 0 < args.damage_threshold <= 1:
+        parser.error('--damage_threshold must be in (0, 1]')
     args.phase = 'test'
     args.batch_size = 1
     args.serial_batches = True
@@ -51,6 +58,23 @@ def save_mask(path, mask):
         raise OSError(f'Could not write mask: {path}')
 
 
+def save_damage_report(path, image_name, prediction, threshold):
+    # Analyze the same 8-bit mask saved for the original evaluation.
+    scores = normalize_mask(prediction).astype(np.float64) / 255.0
+    report = {
+        'image_id': image_name,
+        'score_representation': 'per_image_max_scaled_uint8',
+        'damage': analyze_damage(scores, threshold),
+        'physical_scale_mm_per_pixel': None,
+        'loading_conditions': None,
+        'material_properties': None,
+        'inspection_history': None,
+    }
+    with path.open('x', encoding='utf-8') as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+        stream.write('\n')
+
+
 def main():
     args = parse_args()
     device = torch.device(args.device)
@@ -70,6 +94,9 @@ def main():
     if args.results_dir.exists() and any(args.results_dir.iterdir()):
         raise FileExistsError(f'Use an empty results directory: {args.results_dir}')
     args.results_dir.mkdir(parents=True, exist_ok=True)
+
+    reports_dir = args.results_dir / "damage_reports"
+    reports_dir.mkdir()
 
     model, _ = build_model(args)
     # Load only trusted checkpoints. CPU staging avoids an extra GPU copy.
@@ -96,6 +123,8 @@ def main():
                                  f'{target.shape} vs {prediction.shape}')
             save_mask(args.results_dir / f'{root_name}_lab.png', target)
             save_mask(args.results_dir / f'{root_name}_pre.png', prediction)
+            save_damage_report(reports_dir / f'{root_name}.json',
+                               root_name, prediction, args.damage_threshold)
             seen.add(root_name)
             processed += 1
             print(f'Processed {processed}: {root_name}', flush=True)
