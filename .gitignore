@@ -14,4 +14,4 @@
 **/work_dirs
 **.log
 checkpoints
-results
+results.venv/
